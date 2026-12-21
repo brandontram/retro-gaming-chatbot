@@ -1,6 +1,8 @@
 """Grounded answer pipeline: rewrite follow-ups, retrieve, answer from the manual."""
 from __future__ import annotations
 
+from typing import Protocol
+
 from n64bot.models.state import Exchange
 from n64bot.models.store import ManualStore
 from n64bot.services.llm import LLM
@@ -27,6 +29,12 @@ REWRITE_SYSTEM = (
 
 class AnswerError(Exception):
     pass
+
+
+class Answerer(Protocol):
+    def answer(
+        self, question: str, *, slug: str, title: str, history: list[Exchange]
+    ) -> str: ...
 
 
 def _format_history(history: list[Exchange]) -> str:
@@ -79,3 +87,21 @@ def answer(
     ):
         return NOT_IN_MANUAL
     return out
+
+
+class GroundedAnswerer:
+    def __init__(self, llm: LLM, store: ManualStore):
+        self._llm = llm
+        self._store = store
+
+    def answer(
+        self, question: str, *, slug: str, title: str, history: list[Exchange]
+    ) -> str:
+        return answer(
+            question,
+            slug=slug,
+            title=title,
+            history=history,
+            store=self._store,
+            llm=self._llm,
+        )

@@ -79,3 +79,21 @@ class FakeTranscriber:
         if isinstance(result, Exception):
             raise result
         return result
+
+
+class FakeAnswerer:
+    """Returns the reply, raises it, or calls it with the `answer` arguments."""
+
+    def __init__(self, reply="ok"):
+        self.reply = reply
+        self.calls: list[dict] = []
+
+    def answer(self, question, *, slug, title, history):
+        self.calls.append(
+            {"question": question, "slug": slug, "title": title, "history": history}
+        )
+        if isinstance(self.reply, Exception):
+            raise self.reply
+        if callable(self.reply):
+            return self.reply(question, slug=slug, title=title, history=history)
+        return self.reply

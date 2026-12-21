@@ -5,18 +5,16 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from n64bot.config import Settings
 from n64bot.models.state import StateStore
 from n64bot.models.store import ManualStore
-from n64bot.services.answerer import ANSWER_ERROR, AnswerError, answer
-from n64bot.services.llm import LLM
+from n64bot.services.answerer import ANSWER_ERROR, Answerer, AnswerError
 from n64bot.views import STATIC_DIR
-from n64bot.views.schemas import AskBody, GameBody
+from n64bot.views.schemas import AskBody, GameBody, game_json, state_json
 
 MAX_QUESTION = 500
 
 
-def create_app(settings: Settings, llm: LLM, store: ManualStore, state: StateStore) -> FastAPI:
+def create_app(store: ManualStore, state: StateStore, answerer: Answerer) -> FastAPI:
     app = FastAPI()
 
     def active() -> tuple[str, str] | None:
@@ -27,21 +25,13 @@ def create_app(settings: Settings, llm: LLM, store: ManualStore, state: StateSto
         return (slug, title) if title is not None else None
 
     def state_payload() -> dict:
-        game = active()
-        if game is None:
-            return {"game": None, "history": []}
-        return {
-            "game": {"slug": game[0], "title": game[1]},
-            "history": [
-                {"question": e.question, "answer": e.answer} for e in state.history()
-            ],
-        }
+        return state_json(active(), state.history())
 
     @app.get("/api/games")
     def games(q: str = ""):
         needle = q.strip().lower()
         return [
-            {"slug": s, "title": t}
+            game_json(s, t)
             for s, t in store.games()
             if needle in t.lower()
         ]
@@ -67,13 +57,8 @@ def create_app(settings: Settings, llm: LLM, store: ManualStore, state: StateSto
             raise HTTPException(409, "Pick a game first.")
         slug, title = game
         try:
-            reply = answer(
-                question,
-                slug=slug,
-                title=title,
-                history=state.history(),
-                store=store,
-                llm=llm,
+            reply = answerer.answer(
+                question, slug=slug, title=title, history=state.history()
             )
         except AnswerError:
             raise HTTPException(502, ANSWER_ERROR)
