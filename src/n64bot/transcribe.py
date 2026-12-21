@@ -10,9 +10,9 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Literal
 
-from .config import Settings
-from .llm import LLM, BlockedResponse
-from .pages import render_pages
+from n64bot.config import Settings
+from n64bot.services.llm import LLM, BlockedResponse
+from n64bot.pages import render_pages
 
 log = logging.getLogger(__name__)
 

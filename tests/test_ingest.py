@@ -7,7 +7,7 @@ from conftest import FakeLLM, make_pdf
 from n64bot import transcribe
 from n64bot.catalog import SHEET_CSV_URL
 from n64bot.ingest import run_ingest
-from n64bot.store import ManualStore
+from n64bot.models.store import ManualStore
 
 BASE = "https://ia800206.us.archive.org/22/items/Nintendo64GameManuals/"
 ALPHA = BASE + "Alpha_Quest.pdf"
@@ -115,7 +115,7 @@ def test_ingest_no_chunks_does_not_wipe_index(settings, tmp_path, monkeypatch):
     store = ManualStore(settings, llm)
     store.replace_game(
         "tetrisphere",
-        __import__("n64bot.store", fromlist=["x"]).chunk_pages(
+        __import__("n64bot.models.store", fromlist=["x"]).chunk_pages(
             "tetrisphere", "Tetrisphere", [transcribe.PageText(1, "old text", "gemini")]
         ),
     )

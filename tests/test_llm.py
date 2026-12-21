@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import pytest
 from google.genai import types
 
-from n64bot.llm import response_text
+from n64bot.services.llm import response_text
 
 
 def resp(reason, text="hi", candidates=True):
@@ -31,7 +31,7 @@ def test_no_candidates_raises():
 
 
 def test_blocked_response_carries_reason():
-    from n64bot.llm import BlockedResponse
+    from n64bot.services.llm import BlockedResponse
 
     with pytest.raises(BlockedResponse) as e:
         response_text(resp(types.FinishReason.RECITATION))

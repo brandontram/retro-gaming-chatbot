@@ -12,9 +12,9 @@ from pydantic import BaseModel
 
 from n64bot.answer import ANSWER_ERROR, AnswerError, answer
 from n64bot.config import Settings, load_settings
-from n64bot.llm import LLM, GeminiLLM
-from n64bot.state import StateStore
-from n64bot.store import ManualStore
+from n64bot.services.llm import LLM, GeminiLLM
+from n64bot.models.state import StateStore
+from n64bot.models.store import ManualStore
 
 STATIC_DIR = Path(__file__).parent / "static"
 MAX_QUESTION = 500

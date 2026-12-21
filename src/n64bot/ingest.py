@@ -11,12 +11,12 @@ from typing import Callable
 import httpx
 import pymupdf
 
-from .catalog import ManualRef, load_catalog
-from .config import Settings, load_settings
-from .llm import LLM, GeminiLLM
-from .pages import download, parse_hocr
-from .store import ManualStore, chunk_pages
-from .transcribe import estimate_cost, transcribe_manual
+from n64bot.catalog import ManualRef, load_catalog
+from n64bot.config import Settings, load_settings
+from n64bot.services.llm import LLM, GeminiLLM
+from n64bot.pages import download, parse_hocr
+from n64bot.models.store import ManualStore, chunk_pages
+from n64bot.transcribe import estimate_cost, transcribe_manual
 
 log = logging.getLogger(__name__)
 

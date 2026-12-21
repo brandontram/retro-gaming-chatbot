@@ -100,7 +100,7 @@ def test_rerun_upgrades_ocr_page_and_keeps_it_on_failure(tmp_path, settings):
 
 def test_recitation_block_retries_with_restate_prompt(tmp_path, settings):
     from conftest import FakeLLM
-    from n64bot.llm import BlockedResponse
+    from n64bot.services.llm import BlockedResponse
     from n64bot.transcribe import RESTATE_PROMPT, TRANSCRIBE_PROMPT
 
     pdf = make_pdf(tmp_path / "m.pdf", 1)

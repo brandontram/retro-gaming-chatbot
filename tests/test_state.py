@@ -1,6 +1,6 @@
 import json
 
-from n64bot.state import Exchange, StateStore
+from n64bot.models.state import Exchange, StateStore
 
 
 def test_set_game_persists_across_instances(tmp_path):
