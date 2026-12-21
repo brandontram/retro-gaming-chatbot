@@ -2,7 +2,6 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pymupdf
-import httpx
 from bs4 import BeautifulSoup
 
 
@@ -28,20 +27,6 @@ def parse_hocr(html: str) -> dict[int, str]:
     return pages
 
 
-def download(url: str, dest: Path, client: httpx.Client) -> Path:
-    """Stream url to dest via a .part file; skip if dest exists."""
-    if dest.exists():
-        return dest
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    part = dest.with_name(dest.name + ".part")
-    try:
-        with client.stream("GET", url, follow_redirects=True) as resp:
-            resp.raise_for_status()
-            with part.open("wb") as f:
-                for chunk in resp.iter_bytes():
-                    f.write(chunk)
-        part.replace(dest)
-    except BaseException:
-        part.unlink(missing_ok=True)
-        raise
-    return dest
+def page_count(pdf: Path) -> int:
+    with pymupdf.open(str(pdf)) as doc:
+        return doc.page_count

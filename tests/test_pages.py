@@ -4,7 +4,8 @@ import httpx
 import respx
 
 from conftest import make_pdf
-from n64bot.pages import download, parse_hocr, render_pages
+from n64bot.services.archive import download
+from n64bot.services.pdf import parse_hocr, render_pages
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

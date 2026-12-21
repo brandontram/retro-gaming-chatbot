@@ -4,11 +4,12 @@ import pytest
 from conftest import FakeLLM
 from fastapi.testclient import TestClient
 
-from n64bot.answer import ANSWER_ERROR
+from n64bot.services.answerer import ANSWER_ERROR
 from n64bot.models.state import StateStore
 from n64bot.models.store import ManualStore, chunk_pages
-from n64bot.transcribe import PageText
-from n64bot.web import create_app, lan_ip
+from n64bot.models.pages import PageText
+from n64bot.controllers.chat import create_app
+from n64bot.web import lan_ip
 
 
 def build(settings, tmp_path, responses=None):

@@ -5,7 +5,8 @@ import httpx
 import pytest
 import respx
 
-from n64bot.catalog import SHEET_CSV_URL, ManualRef, load_catalog, parse_sheet, resolve, slugify
+from n64bot.models.catalog import ManualRef, parse_sheet, slugify
+from n64bot.services.archive import SHEET_CSV_URL, load_catalog, resolve
 
 FIX = Path(__file__).parent / "fixtures"
 BULK = "Nintendo64Manuals_201812"
@@ -102,8 +103,6 @@ def test_resolve_missing_pdf_raises():
 
 @respx.mock
 def test_load_catalog_fetches_then_caches(settings):
-    from n64bot.catalog import SHEET_CSV_URL
-
     sheet = respx.get(SHEET_CSV_URL).respond(
         text="Tetrisphere,https://ia800206.us.archive.org/22/items/Nintendo64GameManuals/Tetrisphere_-_Manual_-_N64.pdf\n"
     )

@@ -7,7 +7,7 @@ import chromadb
 from chromadb.config import Settings as ChromaSettings
 
 from n64bot.config import Settings
-from n64bot.transcribe import PageText
+from n64bot.models.pages import PageText
 
 COLLECTION = "manuals"
 _SEP = "\n\n"

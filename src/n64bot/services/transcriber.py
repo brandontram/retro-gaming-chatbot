@@ -1,18 +1,15 @@
 from __future__ import annotations
 
-import json
 import logging
-import os
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Literal
 
 from n64bot.config import Settings
+from n64bot.models.pages import PageText, list_pages, load_page, page_path, write_page
 from n64bot.services.llm import LLM, BlockedResponse
-from n64bot.pages import render_pages
+from n64bot.services.pdf import render_pages
 
 log = logging.getLogger(__name__)
 
@@ -36,32 +33,6 @@ RESTATE_PROMPT = (
 
 ATTEMPTS = 3
 RETRY_BASE_DELAY = 1.0  # seconds; doubles after each failed attempt
-
-
-@dataclass
-class PageText:
-    page: int
-    text: str
-    source: Literal["gemini", "ocr"]
-
-
-def page_path(settings: Settings, slug: str, page: int) -> Path:
-    return settings.pages_dir / slug / f"p{page:03d}.json"
-
-
-def _write(path: Path, pt: PageText) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(asdict(pt)), encoding="utf-8")
-    os.replace(tmp, path)
-
-
-def _load(path: Path) -> PageText | None:
-    try:
-        d = json.loads(path.read_text(encoding="utf-8"))
-        return PageText(page=int(d["page"]), text=d["text"], source=d["source"])
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
 
 
 def _generate(llm: LLM, png: bytes, page: int) -> str:
@@ -109,14 +80,14 @@ def transcribe_manual(
                     with lock:
                         failed.append(page)
                     return
-            _write(page_path(settings, slug, page), pt)
+            write_page(page_path(settings, slug, page), pt)
         finally:
             slots.release()
 
     with ThreadPoolExecutor(max_workers=max(workers, 1)) as pool:
         futures = []
         for page, png in render_pages(pdf_path):
-            existing = _load(page_path(settings, slug, page))
+            existing = load_page(page_path(settings, slug, page))
             if existing is not None and existing.source != "ocr":
                 continue
             slots.acquire()
@@ -124,13 +95,7 @@ def transcribe_manual(
         for f in futures:
             f.result()
 
-    pages = []
-    for p in sorted(page_path(settings, slug, 1).parent.glob("p*.json")):
-        pt = _load(p)
-        if pt is not None:
-            pages.append(pt)
-    pages.sort(key=lambda x: x.page)
-    return pages, sorted(failed)
+    return list_pages(settings, slug), sorted(failed)
 
 
 def estimate_cost(

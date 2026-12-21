@@ -3,18 +3,14 @@ import json
 import pytest
 from conftest import make_pdf
 
-from n64bot import transcribe
-from n64bot.transcribe import (
-    PageText,
-    estimate_cost,
-    page_path,
-    transcribe_manual,
-)
+from n64bot.models.pages import PageText, page_path
+from n64bot.services import transcriber
+from n64bot.services.transcriber import estimate_cost, transcribe_manual
 
 
 @pytest.fixture(autouse=True)
 def no_backoff(monkeypatch):
-    monkeypatch.setattr(transcribe, "RETRY_BASE_DELAY", 0.0)
+    monkeypatch.setattr(transcriber, "RETRY_BASE_DELAY", 0.0)
 
 
 def test_transcribes_each_page_and_persists(tmp_path, settings, fake_llm):
@@ -101,7 +97,7 @@ def test_rerun_upgrades_ocr_page_and_keeps_it_on_failure(tmp_path, settings):
 def test_recitation_block_retries_with_restate_prompt(tmp_path, settings):
     from conftest import FakeLLM
     from n64bot.services.llm import BlockedResponse
-    from n64bot.transcribe import RESTATE_PROMPT, TRANSCRIBE_PROMPT
+    from n64bot.services.transcriber import RESTATE_PROMPT, TRANSCRIBE_PROMPT
 
     pdf = make_pdf(tmp_path / "m.pdf", 1)
     llm = FakeLLM([BlockedResponse("RECITATION"), "A Button: jump"])
@@ -113,7 +109,7 @@ def test_recitation_block_retries_with_restate_prompt(tmp_path, settings):
 
 def test_other_errors_keep_verbatim_prompt(tmp_path, settings):
     from conftest import FakeLLM
-    from n64bot.transcribe import TRANSCRIBE_PROMPT
+    from n64bot.services.transcriber import TRANSCRIBE_PROMPT
 
     pdf = make_pdf(tmp_path / "m.pdf", 1)
     llm = FakeLLM([RuntimeError("503"), "text"])

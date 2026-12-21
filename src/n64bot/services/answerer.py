@@ -1,9 +1,9 @@
 """Grounded answer pipeline: rewrite follow-ups, retrieve, answer from the manual."""
 from __future__ import annotations
 
-from n64bot.services.llm import LLM
 from n64bot.models.state import Exchange
 from n64bot.models.store import ManualStore
+from n64bot.services.llm import LLM
 
 NOT_IN_MANUAL = "The manual doesn't say — try a walkthrough."
 ANSWER_ERROR = "Something went wrong — try again."
