@@ -1,7 +1,7 @@
 # MVC Restructure Design
 
 Date: 2026-11-03
-Status: Revised after tech lead review, awaiting approval
+Status: Approved 2026-12-21
 
 ## Goal
 
@@ -268,8 +268,8 @@ tests/
   `importlib`, so a typo in an entry point fails the suite.
 - **Wiring** (`test_wiring.py`):
   - Ingest: `run_ingest(**build_ingest(settings, FakeLLM(), client), ...)` with
-    real `ArchiveCatalog`, `ArchiveDownloader` and `GeminiTranscriber`
-    (`retry_base_delay=0`) under `respx`. Replaces today's
+    real `ArchiveCatalog`, `ArchiveDownloader` and `GeminiTranscriber` under
+    `respx`. It covers the success path, so no retry delay applies. Replaces today's
     `test_ingest_end_to_end_indexes_games` as the end-to-end check.
   - Serve: `build_app(settings, FakeLLM(...))` under FastAPI's `TestClient`,
     one question answered from an indexed game.
@@ -327,4 +327,5 @@ needs.**
 - `test_architecture.py` enforces the dependency rule.
 - Manual check after `uv sync`: `uv run n64-serve` starts and answers a question
   for an indexed game; `uv run n64-ingest --game <already-indexed slug>`
-  finishes without calling Gemini or re-downloading.
+  finishes without re-transcribing or re-downloading. It still calls Gemini to
+  embed the chunks, because `replace_game` always re-embeds.
