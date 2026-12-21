@@ -20,6 +20,11 @@ from n64bot.services.llm import LLM, GeminiLLM
 from n64bot.services.transcriber import GeminiTranscriber
 from n64bot.views.cli import parse_args, print_report
 
+# A question makes up to 3 Gemini calls (rewrite, embed, answer). Together they must
+# finish before the browser gives up (ASK_TIMEOUT_MS in views/static/app.js).
+CHAT_TIMEOUT_S = 20
+CHAT_ATTEMPTS = 1
+
 
 def lan_ip() -> str:
     try:
@@ -36,9 +41,13 @@ def build_app(settings: Settings, llm: LLM) -> FastAPI:
     return create_app(store, state, GroundedAnswerer(llm, store))
 
 
+def chat_llm(settings: Settings) -> GeminiLLM:
+    return GeminiLLM(settings, timeout_s=CHAT_TIMEOUT_S, attempts=CHAT_ATTEMPTS)
+
+
 def serve() -> None:
     settings = load_settings()
-    app = build_app(settings, GeminiLLM(settings))
+    app = build_app(settings, chat_llm(settings))
     print(f"N64 Manual Bot on your Wi-Fi: http://{lan_ip()}:{settings.port}")
     uvicorn.run(app, host=settings.host, port=settings.port)
 

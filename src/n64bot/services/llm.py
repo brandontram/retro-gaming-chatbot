@@ -38,17 +38,22 @@ def response_text(resp) -> str:
 
 
 class GeminiLLM:
-    def __init__(self, settings: Settings):
+    def __init__(
+        self, settings: Settings, *, timeout_s: float | None = None, attempts: int = 5
+    ):
+        """timeout_s applies to each attempt; default `settings.gemini_timeout_s`."""
         from google import genai
 
         self._settings = settings
         from google.genai import types
 
+        if timeout_s is None:
+            timeout_s = settings.gemini_timeout_s
         self._client = genai.Client(
             api_key=settings.gemini_api_key,
             http_options=types.HttpOptions(
-                timeout=int(settings.gemini_timeout_s * 1000),
-                retry_options=types.HttpRetryOptions(attempts=5, max_delay=60.0),
+                timeout=int(timeout_s * 1000),
+                retry_options=types.HttpRetryOptions(attempts=attempts, max_delay=60.0),
             ),
         )
 

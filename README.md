@@ -13,7 +13,8 @@ Currently supports Nintendo 64 manuals; other consoles can be added later.
 ## Setup
 
 1. Create your `.env`: `cp .env.example .env`, then set `GEMINI_API_KEY=your-key-here`.
-   Optional settings: `N64_GEMINI_TIMEOUT` (seconds per Gemini call, default 120) and
+   Optional settings: `N64_GEMINI_TIMEOUT` (seconds per Gemini attempt during ingest,
+   default 120; chat always uses 20 seconds and does not retry) and
    `N64_THINKING_BUDGET` (Gemini Flash thinking tokens, default 0 = off).
 2. Install dependencies: `uv sync`
 
