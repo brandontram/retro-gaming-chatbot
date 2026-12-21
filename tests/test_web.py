@@ -1,7 +1,7 @@
 import json
 
 import pytest
-from conftest import FakeLLM
+from fakes import FakeLLM
 from fastapi.testclient import TestClient
 
 from n64bot.services.answerer import ANSWER_ERROR

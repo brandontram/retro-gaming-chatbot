@@ -5,6 +5,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Protocol
 
 from n64bot.config import Settings
 from n64bot.models.pages import PageText, list_pages, load_page, page_path, write_page
@@ -32,10 +33,15 @@ RESTATE_PROMPT = (
 )
 
 ATTEMPTS = 3
-RETRY_BASE_DELAY = 1.0  # seconds; doubles after each failed attempt
 
 
-def _generate(llm: LLM, png: bytes, page: int) -> str:
+class Transcriber(Protocol):
+    def transcribe(
+        self, slug: str, pdf: Path, hocr: dict[int, str] | None
+    ) -> tuple[list[PageText], list[int]]: ...
+
+
+def _generate(llm: LLM, png: bytes, page: int, retry_base_delay: float) -> str:
     prompt = TRANSCRIBE_PROMPT
     for attempt in range(ATTEMPTS):
         try:
@@ -47,7 +53,7 @@ def _generate(llm: LLM, png: bytes, page: int) -> str:
             if isinstance(e, BlockedResponse) and e.reason == "RECITATION":
                 prompt = RESTATE_PROMPT  # verbatim copy is blocked; reword instead
                 continue
-            time.sleep(RETRY_BASE_DELAY * 2**attempt)
+            time.sleep(retry_base_delay * 2**attempt)
     raise AssertionError("unreachable")
 
 
@@ -57,9 +63,13 @@ def transcribe_manual(
     hocr: dict[int, str] | None,
     llm: LLM,
     settings: Settings,
-    workers: int = 8,
+    workers: int,
+    retry_base_delay: float,
 ) -> tuple[list[PageText], list[int]]:
-    """Transcribe each page not already on disk. Returns (pages on disk, failed pages)."""
+    """Transcribe each page not already on disk. Returns (pages on disk, failed pages).
+
+    retry_base_delay is in seconds and doubles after each failed attempt.
+    """
     failed: list[int] = []
     lock = threading.Lock()
     slots = threading.Semaphore(max(workers, 1) * 2)  # bound rendered PNGs in memory
@@ -67,7 +77,7 @@ def transcribe_manual(
     def work(page: int, png: bytes, existing: PageText | None) -> None:
         try:
             try:
-                pt = PageText(page, _generate(llm, png, page), "gemini")
+                pt = PageText(page, _generate(llm, png, page, retry_base_delay), "gemini")
             except Exception:
                 if existing is not None:  # keep the OCR page already on disk
                     log.warning("page %d: Gemini retry failed, keeping OCR page", page)
@@ -96,6 +106,29 @@ def transcribe_manual(
             f.result()
 
     return list_pages(settings, slug), sorted(failed)
+
+
+class GeminiTranscriber:
+    def __init__(
+        self, llm: LLM, settings: Settings, *, retry_base_delay: float = 1.0, workers: int = 8
+    ):
+        self._llm = llm
+        self._settings = settings
+        self._retry_base_delay = retry_base_delay
+        self._workers = workers
+
+    def transcribe(
+        self, slug: str, pdf: Path, hocr: dict[int, str] | None
+    ) -> tuple[list[PageText], list[int]]:
+        return transcribe_manual(
+            slug,
+            pdf,
+            hocr,
+            self._llm,
+            self._settings,
+            workers=self._workers,
+            retry_base_delay=self._retry_base_delay,
+        )
 
 
 def estimate_cost(

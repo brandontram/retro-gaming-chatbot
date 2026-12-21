@@ -8,7 +8,10 @@ import httpx
 
 from n64bot.config import load_settings
 from n64bot.controllers.ingest import run_ingest
+from n64bot.models.store import ManualStore
+from n64bot.services.archive import ArchiveCatalog, ArchiveDownloader
 from n64bot.services.llm import GeminiLLM
+from n64bot.services.transcriber import GeminiTranscriber
 
 
 def main() -> None:
@@ -23,7 +26,15 @@ def main() -> None:
     settings = load_settings()
     llm = GeminiLLM(settings)
     with httpx.Client(timeout=60, follow_redirects=True) as client:
-        report = run_ingest(settings, llm, client, only=args.game, limit=args.limit)
+        report = run_ingest(
+            catalog=ArchiveCatalog(settings, client),
+            downloader=ArchiveDownloader(client),
+            transcriber=GeminiTranscriber(llm, settings),
+            store=ManualStore(settings, llm),
+            settings=settings,
+            only=args.game,
+            limit=args.limit,
+        )
     print(f"\nIndexed: {len(report.indexed)}")
     print(f"Failed manuals: {len(report.failed_manuals)}")
     for slug, err in report.failed_manuals.items():

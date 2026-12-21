@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from typing import Protocol
 from urllib.parse import quote, unquote, urlparse
 
 import httpx
@@ -15,6 +16,14 @@ log = logging.getLogger(__name__)
 SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/11Vfmz3ySudOoBCh4z4VeSfEwyXMjeVVGCOoRFUve9Bg/export?format=csv"
 
 PDF_FORMATS = {"Image Container PDF", "Text PDF"}
+
+
+class CatalogSource(Protocol):
+    def load(self) -> list[ManualRef]: ...
+
+
+class Downloader(Protocol):
+    def download(self, url: str, dest: Path) -> Path: ...
 
 
 def _download_url(item: str, filename: str) -> str:
@@ -101,7 +110,9 @@ def _try_resolve(ref: ManualRef, client: httpx.Client, cache: dict) -> ManualRef
         return ref
 
 
-def load_catalog(settings: Settings, client: httpx.Client) -> list[ManualRef]:
+def load_catalog(
+    settings: Settings, client: httpx.Client, sheet_url: str = SHEET_CSV_URL
+) -> list[ManualRef]:
     path = settings.catalog_path
     cache: dict = {}
     if path.exists():
@@ -111,7 +122,7 @@ def load_catalog(settings: Settings, client: httpx.Client) -> list[ManualRef]:
         # retry entries that failed to resolve earlier (e.g. transient errors)
         refs = [r if r.pdf_url else _try_resolve(r, client, cache) for r in refs]
     else:
-        r = client.get(SHEET_CSV_URL, follow_redirects=True)
+        r = client.get(sheet_url, follow_redirects=True)
         r.raise_for_status()
         refs = [_try_resolve(ref, client, cache) for ref in parse_sheet(r.text)]
     write_catalog(path, refs)
@@ -135,3 +146,23 @@ def download(url: str, dest: Path, client: httpx.Client) -> Path:
         part.unlink(missing_ok=True)
         raise
     return dest
+
+
+class ArchiveCatalog:
+    def __init__(
+        self, settings: Settings, client: httpx.Client, *, sheet_url: str = SHEET_CSV_URL
+    ):
+        self._settings = settings
+        self._client = client
+        self._sheet_url = sheet_url
+
+    def load(self) -> list[ManualRef]:
+        return load_catalog(self._settings, self._client, self._sheet_url)
+
+
+class ArchiveDownloader:
+    def __init__(self, client: httpx.Client):
+        self._client = client
+
+    def download(self, url: str, dest: Path) -> Path:
+        return download(url, dest, self._client)

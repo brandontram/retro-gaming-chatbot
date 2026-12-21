@@ -7,16 +7,13 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Callable
 
-import httpx
-
 from n64bot.config import Settings
 from n64bot.models.catalog import ManualRef
 from n64bot.models.ingest_report import IngestReport
 from n64bot.models.store import ManualStore, chunk_pages
-from n64bot.services.archive import download, load_catalog
-from n64bot.services.llm import LLM
+from n64bot.services.archive import CatalogSource, Downloader
 from n64bot.services.pdf import page_count, parse_hocr
-from n64bot.services.transcriber import estimate_cost, transcribe_manual
+from n64bot.services.transcriber import Transcriber, estimate_cost
 
 log = logging.getLogger(__name__)
 
@@ -31,16 +28,18 @@ def _select(refs: list[ManualRef], only: str | None, limit: int | None) -> list[
 
 
 def run_ingest(
-    settings: Settings,
-    llm: LLM,
-    client: httpx.Client,
     *,
+    catalog: CatalogSource,
+    downloader: Downloader,
+    transcriber: Transcriber,
+    store: ManualStore,
+    settings: Settings,
     only: str | None = None,
     limit: int | None = None,
     out: Callable[[str], None] = print,
 ) -> IngestReport:
     report = IngestReport()
-    refs = _select(load_catalog(settings, client), only, limit)
+    refs = _select(catalog.load(), only, limit)
 
     # Phase 1: download everything so pages can be counted for the estimate.
     ready: list[tuple[ManualRef, Path, dict[int, str] | None]] = []
@@ -50,11 +49,11 @@ def run_ingest(
             report.failed_manuals[ref.slug] = "could not resolve manual files"
             continue
         try:
-            pdf = download(ref.pdf_url, settings.pdf_dir / f"{ref.slug}.pdf", client)
+            pdf = downloader.download(ref.pdf_url, settings.pdf_dir / f"{ref.slug}.pdf")
             hocr = None
             if ref.hocr_url:
                 try:
-                    h = download(ref.hocr_url, settings.hocr_dir / f"{ref.slug}.html", client)
+                    h = downloader.download(ref.hocr_url, settings.hocr_dir / f"{ref.slug}.html")
                     hocr = parse_hocr(h.read_text(encoding="utf-8", errors="replace"))
                 except Exception as e:
                     log.warning("%s: hOCR unavailable: %s", ref.slug, e)
@@ -70,11 +69,10 @@ def run_ingest(
     )
 
     # Phase 2: transcribe, chunk, index.
-    store = ManualStore(settings, llm)
     for ref, pdf, hocr in ready:
         try:
             out(f"Ingesting {ref.title} ...")
-            pages, failed = transcribe_manual(ref.slug, pdf, hocr, llm, settings)
+            pages, failed = transcriber.transcribe(ref.slug, pdf, hocr)
             if failed:
                 report.failed_pages[ref.slug] = failed
             ocr = [pt.page for pt in pages if pt.source == "ocr"]

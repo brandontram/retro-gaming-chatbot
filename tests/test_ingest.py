@@ -1,129 +1,152 @@
 import json
 
-import httpx
-import respx
-from conftest import FakeLLM, make_pdf
+import pytest
+from conftest import make_pdf
+from fakes import FakeCatalog, FakeDownloader, FakeLLM, FakeTranscriber
 
 from n64bot.controllers.ingest import run_ingest
+from n64bot.models.catalog import ManualRef
 from n64bot.models.pages import PageText
-from n64bot.models.store import ManualStore
-from n64bot.services import transcriber
-from n64bot.services.archive import SHEET_CSV_URL
+from n64bot.models.store import ManualStore, chunk_pages
 
-BASE = "https://ia800206.us.archive.org/22/items/Nintendo64GameManuals/"
-ALPHA = BASE + "Alpha_Quest.pdf"
-TET = BASE + "Tetrisphere.pdf"
-
-
-def _pdf_bytes(tmp_path, pages=2):
-    p = make_pdf(tmp_path / "src.pdf", pages)
-    return p.read_bytes()
-
-
-def _mock(tmp_path, alpha_status=200):
-    data = _pdf_bytes(tmp_path)
-    respx.get(SHEET_CSV_URL).respond(text=f"Alpha Quest,{ALPHA}\nTetrisphere,{TET}\n")
-    respx.get("https://archive.org/metadata/Nintendo64GameManuals").respond(json={"files": []})
-    respx.get(ALPHA).respond(status_code=alpha_status, content=data)
-    respx.get(TET).respond(content=data)
+ALPHA = ManualRef("Alpha Quest", "alpha-quest", "src-a", pdf_url="alpha.pdf")
+TET = ManualRef("Tetrisphere", "tetrisphere", "src-t", pdf_url="tet.pdf")
+TET_HOCR = ManualRef(
+    "Tetrisphere", "tetrisphere", "src-t", pdf_url="tet.pdf", hocr_url="tet_hocr.html"
+)
+HOCR = (
+    b"<div class='ocr_page'><span class='ocr_line'>"
+    b"<span class='ocrx_word'>Hi</span></span></div>"
+)
+OK = ([PageText(1, "Press **A** to jump", "gemini")], [])
 
 
-def _run(settings, llm, **kw):
-    out = []
-    with httpx.Client(follow_redirects=True) as c:
-        report = run_ingest(settings, llm, c, out=out.append, **kw)
-    return report, out
+@pytest.fixture
+def pdf(tmp_path):
+    return make_pdf(tmp_path / "src.pdf", 2).read_bytes()
 
 
-@respx.mock
-def test_ingest_end_to_end_indexes_games(settings, tmp_path, monkeypatch):
-    monkeypatch.setattr(transcriber, "RETRY_BASE_DELAY", 0)
-    _mock(tmp_path)
-    llm = FakeLLM(default="Press **A** to jump")
-    report, _ = _run(settings, llm)
-    assert sorted(report.indexed) == ["alpha-quest", "tetrisphere"]
-    slugs = [s for s, _ in ManualStore(settings, llm).games()]
-    assert sorted(slugs) == ["alpha-quest", "tetrisphere"]
-    assert json.loads((settings.data_dir / "ingest_failures.json").read_text())["indexed"]
+def _run(settings, refs, files, results, store=None, out=None, **kw):
+    transcriber = FakeTranscriber(results)
+    store = store or ManualStore(settings, FakeLLM())
+    report = run_ingest(
+        catalog=FakeCatalog(refs),
+        downloader=FakeDownloader(files),
+        transcriber=transcriber,
+        store=store,
+        settings=settings,
+        out=out or (lambda m: None),
+        **kw,
+    )
+    return report, store, transcriber
 
 
-@respx.mock
-def test_ingest_prints_cost_before_transcribing(settings, tmp_path):
-    _mock(tmp_path)
+def _saved_report(settings):
+    return json.loads((settings.data_dir / "ingest_failures.json").read_text())
+
+
+def test_ingest_prints_cost_before_transcribing(settings, pdf):
     log = []
-    llm = FakeLLM(log=log)
-    out = []
-    with httpx.Client(follow_redirects=True) as c:
-        run_ingest(settings, llm, c, out=lambda m: (log.append(m), out.append(m)))
-    first_gen = log.index("GENERATE")
-    cost_idx = next(i for i, m in enumerate(log) if "Estimated Gemini cost: $" in str(m))
-    assert cost_idx < first_gen
+
+    class LoggingTranscriber(FakeTranscriber):
+        def transcribe(self, *a):
+            log.append("TRANSCRIBE")
+            return super().transcribe(*a)
+
+    run_ingest(
+        catalog=FakeCatalog([ALPHA, TET]),
+        downloader=FakeDownloader({"alpha.pdf": pdf, "tet.pdf": pdf}),
+        transcriber=LoggingTranscriber({"alpha-quest": OK, "tetrisphere": OK}),
+        store=ManualStore(settings, FakeLLM()),
+        settings=settings,
+        out=log.append,
+    )
+    cost_idx = next(i for i, m in enumerate(log) if "Estimated Gemini cost: $" in m)
+    assert cost_idx < log.index("TRANSCRIBE")
     assert "4 pages" in log[cost_idx]
 
 
-@respx.mock
-def test_ingest_continues_after_manual_failure(settings, tmp_path, monkeypatch):
-    monkeypatch.setattr(transcriber, "RETRY_BASE_DELAY", 0)
-    _mock(tmp_path, alpha_status=404)
-    report, _ = _run(settings, FakeLLM())
+def test_ingest_continues_after_manual_failure(settings, pdf):
+    report, store, _ = _run(
+        settings,
+        [ALPHA, TET],
+        {"alpha.pdf": RuntimeError("404"), "tet.pdf": pdf},
+        {"tetrisphere": OK},
+    )
     assert report.indexed == ["tetrisphere"]
-    assert "alpha-quest" in report.failed_manuals
+    assert report.failed_manuals == {"alpha-quest": "404"}
+    assert store.games() == [("tetrisphere", "Tetrisphere")]
 
 
-@respx.mock
-def test_ingest_only_filters(settings, tmp_path):
-    _mock(tmp_path)
-    report, _ = _run(settings, FakeLLM(), only="TETRIS")
+def test_ingest_continues_after_transcriber_error(settings, pdf):
+    report, _, _ = _run(
+        settings,
+        [ALPHA, TET],
+        {"alpha.pdf": pdf, "tet.pdf": pdf},
+        {"alpha-quest": RuntimeError("boom"), "tetrisphere": OK},
+    )
+    assert report.indexed == ["tetrisphere"]
+    assert report.failed_manuals == {"alpha-quest": "boom"}
+
+
+def test_ingest_only_filters(settings, pdf):
+    report, _, _ = _run(
+        settings, [ALPHA, TET], {"tet.pdf": pdf}, {"tetrisphere": OK}, only="TETRIS"
+    )
     assert report.indexed == ["tetrisphere"]
     assert report.failed_manuals == {}
 
 
-@respx.mock
-def test_ingest_unresolved_ref_recorded(settings, tmp_path):
-    respx.get(SHEET_CSV_URL).respond(text="Ghost,https://archive.org/details/Missing/Ghost\n")
-    respx.get("https://archive.org/metadata/Missing").respond(json={"files": []})
-    report, _ = _run(settings, FakeLLM())
+def test_ingest_limit(settings, pdf):
+    report, _, _ = _run(
+        settings, [ALPHA, TET], {"alpha.pdf": pdf}, {"alpha-quest": OK}, limit=1
+    )
+    assert report.indexed == ["alpha-quest"]
+    assert report.failed_manuals == {}
+
+
+def test_ingest_unresolved_ref_recorded(settings):
+    ghost = ManualRef("Ghost", "ghost", "src-g")
+    report, _, _ = _run(settings, [ghost], {}, {})
     assert report.failed_manuals == {"ghost": "could not resolve manual files"}
     assert report.indexed == []
 
 
-@respx.mock
-def test_ingest_reports_ocr_pages(settings, tmp_path, monkeypatch):
-    monkeypatch.setattr(transcriber, "RETRY_BASE_DELAY", 0)
-    _mock(tmp_path)
-    respx.get(BASE + "Tetrisphere_hocr.html").respond(status_code=404)
-    llm = FakeLLM(["ok", "ok", RuntimeError("x"), RuntimeError("x"), RuntimeError("x"), "ok"])
-    import n64bot.controllers.ingest as ing
-
-    monkeypatch.setattr(
-        ing, "transcribe_manual",
-        lambda slug, pdf, hocr, l, s, **k: (
-            [PageText(1, "text", "ocr"), PageText(2, "t", "gemini")],
-            [],
-        ),
+def test_ingest_passes_parsed_hocr_to_transcriber(settings, pdf):
+    _, _, transcriber = _run(
+        settings, [TET_HOCR], {"tet.pdf": pdf, "tet_hocr.html": HOCR}, {"tetrisphere": OK}
     )
-    report, _ = _run(settings, llm, only="TETRIS")
+    assert [c["hocr"] for c in transcriber.calls] == [{1: "Hi"}]
+
+
+def test_ingest_continues_without_hocr(settings, pdf):
+    report, _, transcriber = _run(
+        settings,
+        [TET_HOCR],
+        {"tet.pdf": pdf, "tet_hocr.html": RuntimeError("404")},
+        {"tetrisphere": OK},
+    )
+    assert report.indexed == ["tetrisphere"]
+    assert [c["hocr"] for c in transcriber.calls] == [None]
+
+
+def test_ingest_reports_ocr_pages(settings, pdf):
+    pages = [PageText(1, "text", "ocr"), PageText(2, "t", "gemini")]
+    report, _, _ = _run(settings, [TET], {"tet.pdf": pdf}, {"tetrisphere": (pages, [])})
     assert report.ocr_pages == {"tetrisphere": [1]}
-    assert json.loads((settings.data_dir / "ingest_failures.json").read_text())["ocr_pages"] == {
-        "tetrisphere": [1]
-    }
+    assert _saved_report(settings)["ocr_pages"] == {"tetrisphere": [1]}
 
 
-@respx.mock
-def test_ingest_no_chunks_does_not_wipe_index(settings, tmp_path, monkeypatch):
-    _mock(tmp_path)
-    llm = FakeLLM()
-    store = ManualStore(settings, llm)
+def test_ingest_no_chunks_does_not_wipe_index(settings, pdf):
+    store = ManualStore(settings, FakeLLM())
     store.replace_game(
         "tetrisphere",
-        __import__("n64bot.models.store", fromlist=["x"]).chunk_pages(
-            "tetrisphere", "Tetrisphere", [PageText(1, "old text", "gemini")]
-        ),
+        chunk_pages("tetrisphere", "Tetrisphere", [PageText(1, "old text", "gemini")]),
     )
-    import n64bot.controllers.ingest as ing
-
-    monkeypatch.setattr(ing, "transcribe_manual", lambda *a, **k: ([], [1, 2]))
-    report, _ = _run(settings, llm, only="TETRIS")
+    report, _, _ = _run(
+        settings, [TET], {"tet.pdf": pdf}, {"tetrisphere": ([], [1, 2])}, store=store
+    )
     assert report.indexed == []
     assert report.failed_manuals == {"tetrisphere": "no pages transcribed"}
-    assert [s for s, _ in ManualStore(settings, llm).games()] == ["tetrisphere"]
+    assert report.failed_pages == {"tetrisphere": [1, 2]}
+    assert store.games() == [("tetrisphere", "Tetrisphere")]
