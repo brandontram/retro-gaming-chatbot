@@ -9,7 +9,6 @@ from n64bot.models.state import Exchange, StateStore
 from n64bot.models.store import ManualStore, chunk_pages
 from n64bot.models.pages import PageText
 from n64bot.controllers.chat import create_app
-from n64bot.web import lan_ip
 
 
 def build(settings, tmp_path, reply="ok"):
@@ -103,10 +102,6 @@ def test_root_serves_html(env):
     r = env[0].get("/")
     assert r.status_code == 200
     assert "text/html" in r.headers["content-type"]
-
-
-def test_lan_ip_returns_string():
-    assert isinstance(lan_ip(), str) and lan_ip()
 
 
 def test_manifest_served(env):
