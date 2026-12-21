@@ -9,7 +9,7 @@ from n64bot.models.ingest_report import IngestReport
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description="Ingest N64 manuals into the search index.")
-    ap.add_argument("--game", help="exact slug or title substring")
+    ap.add_argument("--game", help="exact slug, or title substring if no slug matches")
     ap.add_argument("--limit", type=int, help="only the first N matching manuals")
     return ap.parse_args(argv)
 

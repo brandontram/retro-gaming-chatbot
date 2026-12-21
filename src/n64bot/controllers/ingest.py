@@ -21,7 +21,8 @@ log = logging.getLogger(__name__)
 def _select(refs: list[ManualRef], only: str | None, limit: int | None) -> list[ManualRef]:
     if only:
         needle = only.lower()
-        refs = [r for r in refs if r.slug == only or needle in r.title.lower()]
+        exact = [r for r in refs if r.slug == only]
+        refs = exact or [r for r in refs if needle in r.title.lower()]
     if limit is not None:
         refs = refs[:limit]
     return refs

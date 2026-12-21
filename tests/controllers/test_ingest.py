@@ -97,6 +97,16 @@ def test_ingest_only_filters(settings, pdf):
     assert report.failed_manuals == {}
 
 
+def test_ingest_only_prefers_exact_slug(settings, pdf):
+    quake = ManualRef("Quake", "quake", "src-q", pdf_url="q.pdf")
+    quake2 = ManualRef("Quake II", "quake-ii", "src-q2", pdf_url="q2.pdf")
+    report, _, _ = _run(
+        settings, [quake2, quake], {"q.pdf": pdf}, {"quake": OK}, only="quake"
+    )
+    assert report.indexed == ["quake"]
+    assert report.failed_manuals == {}
+
+
 def test_ingest_limit(settings, pdf):
     report, _, _ = _run(
         settings, [ALPHA, TET], {"alpha.pdf": pdf}, {"alpha-quest": OK}, limit=1
