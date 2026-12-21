@@ -10,6 +10,7 @@ from typing import Callable
 from n64bot.config import Settings
 from n64bot.models.catalog import ManualRef
 from n64bot.models.ingest_report import IngestReport
+from n64bot.models.pages import count_pending
 from n64bot.models.store import ManualStore, chunk_pages
 from n64bot.services.archive import CatalogSource, Downloader
 from n64bot.services.pdf import page_count, parse_hocr
@@ -44,7 +45,7 @@ def run_ingest(
 
     # Phase 1: download everything so pages can be counted for the estimate.
     ready: list[tuple[ManualRef, Path, dict[int, str] | None]] = []
-    total_pages = 0
+    total_pages = pending_pages = 0
     for ref in refs:
         if ref.pdf_url is None:
             report.failed_manuals[ref.slug] = "could not resolve manual files"
@@ -58,15 +59,17 @@ def run_ingest(
                     hocr = parse_hocr(h.read_text(encoding="utf-8", errors="replace"))
                 except Exception as e:
                     log.warning("%s: hOCR unavailable: %s", ref.slug, e)
-            total_pages += page_count(pdf)
+            pages_in_pdf = page_count(pdf)
+            total_pages += pages_in_pdf
+            pending_pages += count_pending(settings, ref.slug, pages_in_pdf)
             ready.append((ref, pdf, hocr))
         except Exception as e:
             log.error("%s: download failed: %s", ref.slug, e)
             report.failed_manuals[ref.slug] = str(e)
 
     out(
-        f"{len(ready)} manuals, {total_pages} pages. "
-        f"Estimated Gemini cost: ${estimate_cost(total_pages, settings):.2f}"
+        f"{len(ready)} manuals, {total_pages} pages, {pending_pages} to transcribe. "
+        f"Estimated Gemini cost: ${estimate_cost(pending_pages, settings):.2f}"
     )
 
     # Phase 2: transcribe, chunk, index.

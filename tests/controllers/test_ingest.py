@@ -6,8 +6,9 @@ from fakes import FakeCatalog, FakeDownloader, FakeLLM, FakeTranscriber
 
 from n64bot.controllers.ingest import run_ingest
 from n64bot.models.catalog import ManualRef
-from n64bot.models.pages import PageText
+from n64bot.models.pages import PageText, page_path, write_page
 from n64bot.models.store import ManualStore, chunk_pages
+from n64bot.services.transcriber import estimate_cost
 
 ALPHA = ManualRef("Alpha Quest", "alpha-quest", "src-a", pdf_url="alpha.pdf")
 TET = ManualRef("Tetrisphere", "tetrisphere", "src-t", pdf_url="tet.pdf")
@@ -64,6 +65,22 @@ def test_ingest_prints_cost_before_transcribing(settings, pdf):
     cost_idx = next(i for i, m in enumerate(log) if "Estimated Gemini cost: $" in m)
     assert cost_idx < log.index("TRANSCRIBE")
     assert "4 pages" in log[cost_idx]
+
+
+def test_ingest_estimate_counts_only_pending_pages(settings, pdf):
+    # Page 1 is finished; page 2 fell back to OCR, so Gemini retries it.
+    write_page(page_path(settings, "tetrisphere", 1), PageText(1, "done", "gemini"))
+    write_page(page_path(settings, "tetrisphere", 2), PageText(2, "scan", "ocr"))
+    log = []
+    _run(
+        settings,
+        [ALPHA, TET],
+        {"alpha.pdf": pdf, "tet.pdf": pdf},
+        {"alpha-quest": OK, "tetrisphere": OK},
+        out=log.append,
+    )
+    assert "4 pages, 3 to transcribe" in log[0]
+    assert f"${estimate_cost(3, settings):.2f}" in log[0]
 
 
 def test_ingest_continues_after_manual_failure(settings, pdf):

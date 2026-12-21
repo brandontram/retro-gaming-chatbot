@@ -32,7 +32,7 @@ uv run n64-ingest --game banjo
 uv run n64-ingest
 ```
 
-It prints a cost estimate before transcribing. A full ingest downloads all the PDFs first (several GB of disk). Ingest is resumable (finished pages are kept on disk); re-run it to retry failures. Failures and OCR-fallback pages are listed in `data/ingest_failures.json`.
+It prints a cost estimate before transcribing, covering only pages that still need Gemini (embedding cost is not included). A full ingest downloads all the PDFs first (several GB of disk). Ingest is resumable (finished pages are kept on disk); re-run it to retry failures. Failures and OCR-fallback pages are listed in `data/ingest_failures.json`.
 
 - Pages that fell back to OCR are retried with Gemini on every re-run.
 - To re-transcribe one game, delete `data/pages/<slug>/` and run `uv run n64-ingest --game <slug>`.

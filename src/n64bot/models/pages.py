@@ -36,6 +36,19 @@ def load_page(path: Path) -> PageText | None:
         return None
 
 
+def is_finished(pt: PageText | None) -> bool:
+    """Whether a cached page needs no further Gemini transcription."""
+    return pt is not None and pt.source != "ocr"
+
+
+def count_pending(settings: Settings, slug: str, page_count: int) -> int:
+    """How many of a manual's pages still have to go to Gemini."""
+    return sum(
+        not is_finished(load_page(page_path(settings, slug, page)))
+        for page in range(1, page_count + 1)
+    )
+
+
 def list_pages(settings: Settings, slug: str) -> list[PageText]:
     """All readable cached pages of a manual, in page order."""
     pages = []
