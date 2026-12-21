@@ -5,39 +5,16 @@ import httpx
 import pytest
 import respx
 
-from n64bot.catalog import SHEET_CSV_URL, ManualRef, load_catalog, parse_sheet, resolve, slugify
+from n64bot.models.catalog import ManualRef, parse_sheet
+from n64bot.services.archive import SHEET_CSV_URL, download, load_catalog, resolve
 
-FIX = Path(__file__).parent / "fixtures"
+FIX = Path(__file__).parent.parent / "fixtures"
 BULK = "Nintendo64Manuals_201812"
 SINGLE = "1080-snowboarding-1998-nintendo-u-nus-ntee-usa"
 
 
 def sheet_text():
     return (FIX / "sheet_sample.csv").read_text()
-
-
-def test_slugify():
-    assert slugify("Yoshi's Story") == "yoshi-s-story"
-    assert slugify("Armorines: Project S.W.A.R.M.") == "armorines-project-s-w-a-r-m"
-
-
-def test_parse_sheet_counts_and_titles():
-    refs = parse_sheet(sheet_text() + "\n\n")
-    assert [r.title for r in refs] == [
-        "1080 Snowboarding",
-        "Armorines: Project S.W.A.R.M.",
-        "Banjo-Kazooie",
-        "Tetrisphere",
-        "WWF: No Mercy",
-        "Yoshi's Story",
-    ]
-    assert refs[0].slug == "1080-snowboarding"
-    assert refs[0].source_url.startswith("https://archive.org/details/")
-
-
-def test_parse_sheet_duplicate_slug_raises():
-    with pytest.raises(ValueError):
-        parse_sheet("A B,http://x/1\na-b,http://x/2\n")
 
 
 def _mock_meta(mock, item, fixture):
@@ -102,8 +79,6 @@ def test_resolve_missing_pdf_raises():
 
 @respx.mock
 def test_load_catalog_fetches_then_caches(settings):
-    from n64bot.catalog import SHEET_CSV_URL
-
     sheet = respx.get(SHEET_CSV_URL).respond(
         text="Tetrisphere,https://ia800206.us.archive.org/22/items/Nintendo64GameManuals/Tetrisphere_-_Manual_-_N64.pdf\n"
     )
@@ -161,3 +136,42 @@ def test_direct_pdf_metadata_error_propagates_and_is_retried(settings):
 def test_malformed_urls_raise_lookup_error(url):
     with httpx.Client() as c, pytest.raises(LookupError):
         resolve(ManualRef("X", "x", url), c)
+
+
+@respx.mock
+def test_download_skips_existing(tmp_path):
+    route = respx.get("https://archive.org/f.pdf").respond(200, content=b"x")
+    dest = tmp_path / "f.pdf"
+    dest.write_bytes(b"old")
+    with httpx.Client() as c:
+        assert download("https://archive.org/f.pdf", dest, c) == dest
+    assert not route.called
+    assert dest.read_bytes() == b"old"
+
+
+@respx.mock
+def test_download_atomic(tmp_path):
+    respx.get("https://archive.org/f.pdf").respond(
+        302, headers={"location": "https://ia1.us.archive.org/f.pdf"}
+    )
+    respx.get("https://ia1.us.archive.org/f.pdf").respond(200, content=b"data")
+    dest = tmp_path / "sub" / "f.pdf"
+    with httpx.Client() as c:
+        download("https://archive.org/f.pdf", dest, c)
+    assert dest.read_bytes() == b"data"
+    assert not list(dest.parent.glob("*.part"))
+
+
+@respx.mock
+def test_download_failure_leaves_no_part(tmp_path):
+    respx.get("https://archive.org/f.pdf").respond(404)
+    dest = tmp_path / "f.pdf"
+    with httpx.Client() as c:
+        try:
+            download("https://archive.org/f.pdf", dest, c)
+        except httpx.HTTPStatusError:
+            pass
+        else:
+            raise AssertionError("expected error")
+    assert not dest.exists()
+    assert not list(tmp_path.glob("*.part"))

@@ -1,9 +1,9 @@
 import pytest
-from conftest import FakeLLM
+from fakes import FakeLLM
 
-from n64bot.answer import ANSWER_ERROR, NOT_IN_MANUAL, AnswerError, answer, rewrite_question
-from n64bot.state import Exchange
-from n64bot.store import Chunk, ManualStore
+from n64bot.services.answerer import ANSWER_ERROR, NOT_IN_MANUAL, AnswerError, answer, rewrite_question
+from n64bot.models.state import Exchange
+from n64bot.models.store import Chunk, ManualStore
 
 
 class StubStore:

@@ -18,8 +18,8 @@ dependencies = [
 dev = ["pytest", "respx"]
 
 [project.scripts]
-n64-ingest = "n64bot.ingest:main"
-n64-serve = "n64bot.web:serve"
+n64-ingest = "n64bot.main:ingest"
+n64-serve = "n64bot.main:serve"
 
 [build-system]
 requires = ["hatchling"]

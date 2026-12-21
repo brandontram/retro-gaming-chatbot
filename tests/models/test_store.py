@@ -1,6 +1,6 @@
-from n64bot.store import Chunk, ManualStore, chunk_pages
-from n64bot.transcribe import PageText
-from conftest import FakeLLM
+from n64bot.models.store import Chunk, ManualStore, chunk_pages
+from n64bot.models.pages import PageText
+from fakes import FakeLLM
 
 
 def P(page, text):

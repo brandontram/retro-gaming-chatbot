@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Literal, Protocol
 
 import chromadb
 from chromadb.config import Settings as ChromaSettings
 
 from n64bot.config import Settings
-from n64bot.llm import LLM
-from n64bot.transcribe import PageText
+from n64bot.models.pages import PageText
 
 COLLECTION = "manuals"
 _SEP = "\n\n"
@@ -77,9 +77,15 @@ def chunk_pages(
     return chunks
 
 
+class Embedder(Protocol):
+    def embed(
+        self, texts: list[str], *, task: Literal["document", "query"]
+    ) -> list[list[float]]: ...
+
+
 class ManualStore:
-    def __init__(self, settings: Settings, llm: LLM):
-        self._llm = llm
+    def __init__(self, settings: Settings, embedder: Embedder):
+        self._embedder = embedder
         self._client = chromadb.PersistentClient(
             path=str(settings.chroma_dir),
             settings=ChromaSettings(anonymized_telemetry=False),
@@ -93,7 +99,7 @@ class ManualStore:
         if not chunks:
             return
         texts = [f"{c.title} — manual page {c.page}\n{c.text}" for c in chunks]
-        embeddings = self._llm.embed(texts, task="document")
+        embeddings = self._embedder.embed(texts, task="document")
         step = max(1, min(self._client.get_max_batch_size(), 1000))
         for i in range(0, len(chunks), step):
             part = chunks[i : i + step]
@@ -107,7 +113,7 @@ class ManualStore:
             )
 
     def query(self, slug: str, question: str, k: int = 6) -> list[Chunk]:
-        [emb] = self._llm.embed([question], task="query")
+        [emb] = self._embedder.embed([question], task="query")
         res = self._col.query(
             query_embeddings=[emb], n_results=k, where={"slug": slug}
         )
