@@ -14,8 +14,11 @@ Stop `n64-serve` first (both use the Chroma index), then:
 
 ```bash
 uv run n64-ingest --game quake   # one manual
-uv run n64-ingest                # or all; only missing work is redone
+uv run n64-ingest                # or all manuals
 ```
+
+A full run skips finished downloads and Gemini-transcribed pages, but it retries
+OCR-fallback pages with Gemini and re-embeds every manual.
 
 Failures are listed in `data/ingest_failures.json`.
 

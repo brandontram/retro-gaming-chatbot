@@ -13,7 +13,8 @@ Currently supports Nintendo 64 manuals; other consoles can be added later.
 ## Setup
 
 1. Create your `.env`: `cp .env.example .env`, then set `GEMINI_API_KEY=your-key-here`.
-   Optional settings: `N64_GEMINI_TIMEOUT` (seconds per Gemini call, default 120) and
+   Optional settings: `N64_GEMINI_TIMEOUT` (seconds per Gemini attempt during ingest,
+   default 120; chat always uses 20 seconds and does not retry) and
    `N64_THINKING_BUDGET` (Gemini Flash thinking tokens, default 0 = off).
 2. Install dependencies: `uv sync`
 
@@ -32,7 +33,7 @@ uv run n64-ingest --game banjo
 uv run n64-ingest
 ```
 
-It prints a cost estimate before transcribing. A full ingest downloads all the PDFs first (several GB of disk). Ingest is resumable (finished pages are kept on disk); re-run it to retry failures. Failures and OCR-fallback pages are listed in `data/ingest_failures.json`.
+It prints a cost estimate before transcribing, covering only pages that still need Gemini (embedding cost is not included). A full ingest downloads all the PDFs first (several GB of disk). Ingest is resumable (finished pages are kept on disk); re-run it to retry failures. Failures and OCR-fallback pages are listed in `data/ingest_failures.json`.
 
 - Pages that fell back to OCR are retried with Gemini on every re-run.
 - To re-transcribe one game, delete `data/pages/<slug>/` and run `uv run n64-ingest --game <slug>`.

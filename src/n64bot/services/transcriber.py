@@ -8,7 +8,14 @@ from pathlib import Path
 from typing import Protocol
 
 from n64bot.config import Settings
-from n64bot.models.pages import PageText, list_pages, load_page, page_path, write_page
+from n64bot.models.pages import (
+    PageText,
+    is_finished,
+    list_pages,
+    load_page,
+    page_path,
+    write_page,
+)
 from n64bot.services.llm import LLM, BlockedResponse
 from n64bot.services.pdf import render_pages
 
@@ -98,7 +105,7 @@ def transcribe_manual(
         futures = []
         for page, png in render_pages(pdf_path):
             existing = load_page(page_path(settings, slug, page))
-            if existing is not None and existing.source != "ocr":
+            if is_finished(existing):
                 continue
             slots.acquire()
             futures.append(pool.submit(work, page, png, existing))
